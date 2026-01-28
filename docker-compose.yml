@@ -1,0 +1,69 @@
+version: "3.9"
+
+services:
+  web:
+    build: .
+    container_name: payouts_web
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      # Пробрасываем настройки БД в Django (используются в settings.py)
+      - DB_NAME=${DB_NAME:-payouts_db}
+      - DB_USER=${DB_USER:-payouts_user}
+      - DB_PASSWORD=${DB_PASSWORD:-payouts_password}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    container_name: payouts_worker
+    command: celery -A payouts_service worker -l info
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      - DB_NAME=${DB_NAME:-payouts_db}
+      - DB_USER=${DB_USER:-payouts_user}
+      - DB_PASSWORD=${DB_PASSWORD:-payouts_password}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:15
+    container_name: payouts_db
+    restart: always
+    environment:
+      POSTGRES_DB: ${DB_NAME:-payouts_db}
+      POSTGRES_USER: ${DB_USER:-payouts_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-payouts_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    container_name: payouts_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+volumes:
+  postgres_data:
+
